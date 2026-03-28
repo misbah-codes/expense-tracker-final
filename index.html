@@ -388,9 +388,10 @@
             <div class="stmt-panel">
               <div class="panel-title">Download Statement</div>
               <!-- Period toggle -->
-              <div style="display:grid;grid-template-columns:1fr 1fr;background:var(--surface2);border-radius:8px;padding:4px;gap:4px;margin-bottom:14px;">
-                <button class="type-btn active-income" id="stmt-period-monthly" style="font-size:11px;padding:8px;" onclick="setStmtPeriod('monthly')">📅 Monthly</button>
-                <button class="type-btn" id="stmt-period-yearly" style="font-size:11px;padding:8px;" onclick="setStmtPeriod('yearly')">📆 Yearly</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;background:var(--surface2);border-radius:8px;padding:4px;gap:4px;margin-bottom:14px;">
+                <button class="type-btn active-income" id="stmt-period-monthly" style="font-size:10px;padding:8px;" onclick="setStmtPeriod('monthly')">📅 Monthly</button>
+                <button class="type-btn" id="stmt-period-yearly" style="font-size:10px;padding:8px;" onclick="setStmtPeriod('yearly')">📆 Yearly</button>
+                <button class="type-btn" id="stmt-period-custom" style="font-size:10px;padding:8px;" onclick="setStmtPeriod('custom')">🎛 Custom</button>
               </div>
               <div class="stmt-row" id="stmt-month-row">
                 <div class="form-group" style="margin-bottom: 0">
@@ -419,9 +420,54 @@
                 <label>Year</label>
                 <input type="number" id="stmt-year-only" min="2000" max="2099" />
               </div>
-              <button class="dl-btn" onclick="downloadStatementPDF()">
+              <button class="dl-btn" id="stmt-dl-btn" onclick="downloadStatementPDF()">
                 ⬇ Download PDF
               </button>
+
+              <!-- ── CUSTOM STATEMENT PANEL ── -->
+              <div class="custom-stmt-panel" id="custom-stmt-panel">
+                <div class="custom-stmt-section">📅 Date Range</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px;">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>From Date</label>
+                    <input type="date" id="custom-from-date" oninput="updateCustomPreview()" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>To Date</label>
+                    <input type="date" id="custom-to-date" oninput="updateCustomPreview()" />
+                  </div>
+                </div>
+
+                <div class="custom-stmt-section">💳 Transaction Type</div>
+                <div class="tx-type-toggle">
+                  <button class="tx-type-btn sel-all" id="ctype-all" onclick="setCustomType('all')">⚡ All</button>
+                  <button class="tx-type-btn" id="ctype-income" onclick="setCustomType('income')">↑ Income</button>
+                  <button class="tx-type-btn" id="ctype-expense" onclick="setCustomType('expense')">↓ Expense</button>
+                </div>
+
+                <div class="custom-stmt-section">🏷 Categories <span style="color:var(--muted);font-size:9px;letter-spacing:0;text-transform:none;">(tap to toggle)</span></div>
+                <div class="cat-chip-grid" id="custom-cat-chips">
+                  <button class="cat-chip cat-chip-all selected" data-cat="ALL" onclick="toggleCustomCat('ALL')">✦ All Categories</button>
+                  <button class="cat-chip" data-cat="Food" onclick="toggleCustomCat('Food')">🍔 Food</button>
+                  <button class="cat-chip" data-cat="Transport" onclick="toggleCustomCat('Transport')">🚗 Transport</button>
+                  <button class="cat-chip" data-cat="Shopping" onclick="toggleCustomCat('Shopping')">🛍 Shopping</button>
+                  <button class="cat-chip" data-cat="Entertainment" onclick="toggleCustomCat('Entertainment')">🎮 Entertainment</button>
+                  <button class="cat-chip" data-cat="Health" onclick="toggleCustomCat('Health')">💊 Health</button>
+                  <button class="cat-chip" data-cat="Education" onclick="toggleCustomCat('Education')">📚 Education</button>
+                  <button class="cat-chip" data-cat="Utilities" onclick="toggleCustomCat('Utilities')">💡 Utilities</button>
+                  <button class="cat-chip" data-cat="Salary" onclick="toggleCustomCat('Salary')">💼 Salary</button>
+                  <button class="cat-chip" data-cat="Freelance" onclick="toggleCustomCat('Freelance')">💻 Freelance</button>
+                  <button class="cat-chip" data-cat="Other" onclick="toggleCustomCat('Other')">📦 Other</button>
+                </div>
+
+                <div class="custom-stmt-preview" id="custom-stmt-preview">
+                  Select a date range to preview matching transactions.
+                </div>
+
+                <button class="dl-btn" style="margin-top:12px;" onclick="downloadCustomStatementPDF()">
+                  🎛 Download Custom PDF
+                </button>
+              </div>
             </div>
 
             <div class="donut-panel">

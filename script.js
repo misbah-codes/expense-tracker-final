@@ -518,12 +518,166 @@
       }
 
       // ── Statement Period ──
+      let customType = 'all';
+      let customCats = new Set(['ALL']);
+
       function setStmtPeriod(p) {
         stmtPeriod = p;
         document.getElementById('stmt-period-monthly').className = 'type-btn' + (p==='monthly' ? ' active-income' : '');
         document.getElementById('stmt-period-yearly').className  = 'type-btn' + (p==='yearly'  ? ' active-income' : '');
-        document.getElementById('stmt-month-row').style.display   = p === 'monthly' ? '' : 'none';
-        document.getElementById('stmt-year-only-row').style.display = p === 'yearly' ? '' : 'none';
+        document.getElementById('stmt-period-custom').className  = 'type-btn' + (p==='custom'  ? ' active-income' : '');
+        document.getElementById('stmt-month-row').style.display      = p === 'monthly' ? '' : 'none';
+        document.getElementById('stmt-year-only-row').style.display  = p === 'yearly'  ? '' : 'none';
+        document.getElementById('stmt-dl-btn').style.display         = p === 'custom'  ? 'none' : '';
+        document.getElementById('custom-stmt-panel').classList.toggle('show', p === 'custom');
+        if (p === 'custom') updateCustomPreview();
+      }
+
+      function setCustomType(t) {
+        customType = t;
+        document.getElementById('ctype-all').className    = 'tx-type-btn' + (t==='all'     ? ' sel-all' : '');
+        document.getElementById('ctype-income').className = 'tx-type-btn' + (t==='income'  ? ' sel-inc' : '');
+        document.getElementById('ctype-expense').className= 'tx-type-btn' + (t==='expense' ? ' sel-exp' : '');
+        updateCustomPreview();
+      }
+
+      function toggleCustomCat(cat) {
+        if (cat === 'ALL') {
+          customCats = new Set(['ALL']);
+        } else {
+          customCats.delete('ALL');
+          if (customCats.has(cat)) { customCats.delete(cat); if (!customCats.size) customCats.add('ALL'); }
+          else customCats.add(cat);
+        }
+        document.querySelectorAll('#custom-cat-chips .cat-chip').forEach(btn => {
+          btn.classList.toggle('selected', customCats.has(btn.dataset.cat));
+        });
+        updateCustomPreview();
+      }
+
+      function getCustomFiltered() {
+        const from = document.getElementById('custom-from-date').value;
+        const to   = document.getElementById('custom-to-date').value;
+        return transactions.filter(t => {
+          if (from && t.date < from) return false;
+          if (to   && t.date > to)   return false;
+          if (customType !== 'all' && t.type !== customType) return false;
+          if (!customCats.has('ALL') && !customCats.has(t.category)) return false;
+          return true;
+        });
+      }
+
+      function updateCustomPreview() {
+        const from = document.getElementById('custom-from-date').value;
+        const to   = document.getElementById('custom-to-date').value;
+        const el   = document.getElementById('custom-stmt-preview');
+        if (!from && !to) { el.innerHTML = 'Select a date range to preview matching transactions.'; return; }
+        const filtered = getCustomFiltered();
+        const income   = filtered.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+        const expense  = filtered.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+        const catLabel = customCats.has('ALL') ? 'All categories' : [...customCats].join(', ');
+        el.innerHTML = `<span>${filtered.length}</span> transaction${filtered.length!==1?'s':''} found &nbsp;·&nbsp; `
+          + `Income <span style="color:var(--income-color)">+₹${income.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</span> &nbsp;·&nbsp; `
+          + `Expenses <span style="color:var(--expense-color)">−₹${expense.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`
+          + `<br><span style="font-size:10px;color:var(--muted);margin-top:4px;display:block;">Categories: ${catLabel}</span>`;
+      }
+
+      function downloadCustomStatementPDF() {
+        const from = document.getElementById('custom-from-date').value;
+        const to   = document.getElementById('custom-to-date').value;
+        if (!from || !to) { showToast('Please select both From and To dates', true); return; }
+        if (from > to)    { showToast('From date must be before To date', true); return; }
+        const filtered = getCustomFiltered();
+        if (!filtered.length) { showToast('No transactions match your filters', true); return; }
+
+        const income  = filtered.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+        const expense = filtered.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+        const balance = income - expense;
+        const catLabel = customCats.has('ALL') ? 'All Categories' : [...customCats].join(', ');
+        const typeLabel = customType === 'all' ? 'All Types' : customType.charAt(0).toUpperCase()+customType.slice(1)+' Only';
+        const fmtD = d => new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+        const periodLabel = `${fmtD(from)} – ${fmtD(to)}`;
+
+        const rows = filtered.map((t,i) => `
+          <tr style="background:${i%2===0?'#1a1a1e':'#141416'}">
+            <td>${i+1}</td>
+            <td>${fmtDate(t.date)}</td>
+            <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.desc}</td>
+            <td>${t.category}</td>
+            <td>${t.mode||'—'}</td>
+            <td>${t.from||'—'}</td>
+            <td>${t.to||'—'}</td>
+            <td style="color:${t.type==='income'?'#6bffc8':'#ff6b6b'};font-weight:700;">${t.type==='income'?'Income':'Expense'}</td>
+            <td style="color:${t.type==='income'?'#6bffc8':'#ff6b6b'};font-weight:700;text-align:right;">${(t.type==='income'?'+':'−')}₹${t.amount.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+            <td style="text-align:center;">${t.invoice?'✓':'—'}</td>
+          </tr>`).join('');
+
+        const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+        <title>Custom Statement — ${periodLabel}</title>
+        <style>
+          @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&display=swap');
+          * { box-sizing:border-box; margin:0; padding:0; }
+          body { font-family:'DM Mono',monospace; background:#0e0e10; color:#f0f0f0; padding:32px; font-size:12px; }
+          .header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:28px; padding-bottom:16px; border-bottom:2px solid #f5c542; }
+          .logo { font-family:'Syne',sans-serif; font-size:24px; font-weight:800; color:#f5c542; }
+          .meta { text-align:right; color:#888899; font-size:11px; line-height:2; }
+          .meta span { color:#f5c542; }
+          .summary { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-bottom:20px; }
+          .sum-card { background:#18181c; border:1px solid #2e2e38; border-radius:10px; padding:16px; }
+          .sum-label { font-size:9px; letter-spacing:2px; text-transform:uppercase; color:#888899; margin-bottom:6px; }
+          .sum-val { font-family:'Syne',sans-serif; font-size:22px; font-weight:700; }
+          .income-val { color:#6bffc8; } .expense-val { color:#ff6b6b; } .balance-val { color:#f5c542; }
+          .filters-bar { background:#18181c; border:1px solid #2e2e38; border-radius:8px; padding:10px 14px; margin-bottom:20px; display:flex; gap:24px; flex-wrap:wrap; font-size:11px; color:#888899; }
+          .filters-bar strong { color:#f5c542; }
+          table { width:100%; border-collapse:collapse; font-size:11px; }
+          thead tr { background:#f5c542; color:#000; }
+          th { padding:8px 10px; text-align:left; font-family:'Syne',sans-serif; font-size:10px; letter-spacing:0.5px; text-transform:uppercase; }
+          td { padding:7px 10px; border-bottom:1px solid #2e2e38; vertical-align:middle; }
+          .section-title { font-family:'Syne',sans-serif; font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#888899; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+          .section-title::before { content:''; display:inline-block; width:6px; height:6px; background:#f5c542; border-radius:50%; }
+          .footer { margin-top:24px; padding-top:16px; border-top:1px solid #2e2e38; text-align:center; font-size:10px; color:#888899; }
+          .print-fab { position:fixed; bottom:32px; right:32px; display:flex; align-items:center; gap:10px; background:#f5c542; color:#000; border:none; border-radius:50px; padding:14px 26px; font-family:'Syne',sans-serif; font-size:14px; font-weight:800; letter-spacing:0.5px; cursor:pointer; box-shadow:0 4px 24px rgba(245,197,66,0.35); transition:all 0.2s; z-index:999; }
+          .print-fab:hover { background:#ffd464; transform:translateY(-2px); box-shadow:0 8px 32px rgba(245,197,66,0.45); }
+          .print-fab svg { flex-shrink:0; }
+          @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .print-fab { display:none !important; } }
+        </style></head><body>
+        <button class="print-fab" onclick="window.print()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          Print / Save as PDF
+        </button>
+        <div class="header">
+          <div>
+            <div class="logo">Expense Tracker<span style="color:#f0f0f0;">.</span><span style="font-size:10px;background:#f5c542;color:#000;padding:2px 8px;border-radius:20px;vertical-align:middle;margin-left:6px;font-family:'DM Mono',monospace;">PRO</span></div>
+            <div style="color:#888899;font-size:11px;margin-top:4px;">Custom Statement · Personal Finance Suite</div>
+          </div>
+          <div class="meta">
+            <div>Period: <span>${periodLabel}</span></div>
+            <div>Generated: <span>${new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})}</span></div>
+            <div>Total Transactions: <span>${filtered.length}</span></div>
+          </div>
+        </div>
+        <div class="summary">
+          <div class="sum-card"><div class="sum-label">Total Income</div><div class="sum-val income-val">+₹${income.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>
+          <div class="sum-card"><div class="sum-label">Total Expenses</div><div class="sum-val expense-val">−₹${expense.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>
+          <div class="sum-card"><div class="sum-label">Net Balance</div><div class="sum-val balance-val">${balance>=0?'+':'−'}₹${Math.abs(balance).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>
+        </div>
+        <div class="filters-bar">
+          <div>📅 Date Range: <strong>${periodLabel}</strong></div>
+          <div>💳 Type: <strong>${typeLabel}</strong></div>
+          <div>🏷 Categories: <strong>${catLabel}</strong></div>
+        </div>
+        <div class="section-title">Transaction History</div>
+        <table>
+          <thead><tr><th>#</th><th>Date</th><th>Description</th><th>Category</th><th>Mode</th><th>From</th><th>To</th><th>Type</th><th>Amount</th><th>Invoice</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="footer">Custom Statement generated by Expense Tracker Pro · ${new Date().toLocaleString('en-IN')}</div>
+        </body></html>`;
+
+        const win = window.open('', '_blank');
+        win.document.write(html);
+        win.document.close();
+        showToast(`✓ Custom statement ready — ${filtered.length} transactions`);
       }
 
       // ── Download Statement as PDF ──
@@ -585,8 +739,15 @@
           .section-title { font-family:'Syne',sans-serif; font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#888899; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
           .section-title::before { content:''; display:inline-block; width:6px; height:6px; background:#f5c542; border-radius:50%; }
           .footer { margin-top:24px; padding-top:16px; border-top:1px solid #2e2e38; text-align:center; font-size:10px; color:#888899; }
-          @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+          .print-fab { position:fixed; bottom:32px; right:32px; display:flex; align-items:center; gap:10px; background:#f5c542; color:#000; border:none; border-radius:50px; padding:14px 26px; font-family:'Syne',sans-serif; font-size:14px; font-weight:800; letter-spacing:0.5px; cursor:pointer; box-shadow:0 4px 24px rgba(245,197,66,0.35); transition:all 0.2s; z-index:999; }
+          .print-fab:hover { background:#ffd464; transform:translateY(-2px); box-shadow:0 8px 32px rgba(245,197,66,0.45); }
+          .print-fab svg { flex-shrink:0; }
+          @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .print-fab { display:none !important; } }
         </style></head><body>
+        <button class="print-fab" onclick="window.print()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          Print / Save as PDF
+        </button>
         <div class="header">
           <div>
             <div class="logo">Expense Tracker<span style="color:#f0f0f0;">.</span><span style="font-size:10px;background:#f5c542;color:#000;padding:2px 8px;border-radius:20px;vertical-align:middle;margin-left:6px;font-family:'DM Mono',monospace;">PRO</span></div>
@@ -609,7 +770,6 @@
           <tbody>${rows}</tbody>
         </table>
         <div class="footer">Generated by Expense Tracker Pro · ${new Date().toLocaleString('en-IN')}</div>
-        <script>window.onload=function(){window.print();}<\/script>
         </body></html>`;
 
         const win = window.open('', '_blank');
